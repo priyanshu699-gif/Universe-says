@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>राधा ♥</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a0010;
+    overflow: hidden;
+    height: 100vh; width: 100vw;
+  }
+  canvas { position: fixed; top: 0; left: 0; z-index: 0; }
+
+  #music-btn {
+    position: fixed; bottom: 28px; right: 20px; z-index: 100;
+    background: rgba(180,0,60,0.25);
+    border: 2px solid rgba(255,80,140,0.55);
+    border-radius: 50%; width: 52px; height: 52px;
+    font-size: 20px; cursor: pointer;
+    backdrop-filter: blur(12px);
+    transition: all 0.3s; color: #ffcce0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #music-btn.playing { border-color: #ff2d78; box-shadow: 0 0 18px #ff2d7888; }
+
+  #upload-btn {
+    position: fixed; bottom: 28px; left: 20px; z-index: 100;
+    background: rgba(160,0,50,0.22);
+    border: 2px solid rgba(255,80,140,0.45);
+    border-radius: 26px; padding: 11px 16px;
+    font-size: 13px; color: #ffb3ce; cursor: pointer;
+    backdrop-filter: blur(12px); transition: all 0.3s;
+  }
+  #file-input { display: none; }
+
+  #song-name {
+    position: fixed; bottom: 90px; left: 50%;
+    transform: translateX(-50%); z-index: 100;
+    color: rgba(255,190,215,0.95); font-size: 12px;
+    background: rgba(80,0,30,0.55); padding: 5px 14px;
+    border-radius: 20px; max-width: 240px; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="song-name">🎵</div>
+<button id="upload-btn" onclick="document.getElementById('file-input').click()">🎵 Music</button>
+<input type="file" id="file-input" accept="audio/*">
+<button id="music-btn">▶</button>
+<audio id="audio-player" loop></audio>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+resize();
+window.addEventListener('resize', () => { resize(); buildHeartPoints(); });
+
+// ── Heart parametric points ──────────────────────────────────────
+let HEART_PTS = [];
+function buildHeartPoints() {
+  HEART_PTS = [];
+  const N = 360;
+  for (let i = 0; i < N; i++) {
+    const t = (i / N) * Math.PI * 2;
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t));
+    HEART_PTS.push({ x, y });
+  }
+}
+buildHeartPoints();
+
+function heartScale() { return Math.min(W, H) * 0.024; }
+function heartCX() { return W / 2; }
+function heartCY() { return H / 2 - H * 0.03; }
+
+// Convert parametric to screen
+function hpt(idx) {
+  const p = HEART_PTS[idx % HEART_PTS.length];
+  const s = heartScale();
+  return { x: heartCX() + p.x * s, y: heartCY() + p.y * s };
+}
+
+// ── Rising "राधा" particles (bottom → heart outline) ────────────
+const WORD = 'राधा';
+const particles = [];
+const PCOUNT = 300;
+
+class Particle {
+  constructor(i) {
+    this.i = i;
+    this.init();
+    this.progress = Math.random(); // stagger
+  }
+  init() {
+    this.progress = 0;
+    this.hIdx = Math.floor(Math.random() * HEART_PTS.length);
+    // always start from bottom of screen
+    this.sx = heartCX() + (Math.random() - 0.5) * W * 0.7;
+    this.sy = H + 20 + Math.random() * 40;
+    this.char = WORD[Math.floor(Math.random() * WORD.length)];
+    this.size = 10 + Math.random() * 11;
+    this.speed = 0.0009 + Math.random() * 0.0009;
+    this.glow = Math.random() > 0.6;
+    // color: white shades with pink tint
+    const g = 200 + Math.floor(Math.random() * 55);
+    this.color = `rgb(255,${g},${g})`;
+  }
+  get tx() { return hpt(this.hIdx).x + (Math.random() - 0.5) * 6; }
+  get ty() { return hpt(this.hIdx).y + (Math.random() - 0.5) * 6; }
+
+  update() {
+    this.progress += this.speed;
+    if (this.progress > 1.35) this.init();
+    const t = Math.min(this.progress, 1);
+    const e = easeOut(t);
+    // cache target once
+    if (!this._tx) { this._tx = hpt(this.hIdx).x; this._ty = hpt(this.hIdx).y; }
+    this.x = this.sx + (this._tx - this.sx) * e;
+    this.y = this.sy + (this._ty - this.sy) * e;
+    if (t < 0.12) this.alpha = t / 0.12;
+    else if (t > 0.82) this.alpha = (1 - t) / 0.18;
+    else this.alpha = 1;
+  }
+
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.alpha * 0.95;
+    if (this.glow) { ctx.shadowColor = '#fff0f8'; ctx.shadowBlur = 12; }
+    ctx.fillStyle = this.color;
+    ctx.font = `${this.size}px 'Noto Sans Devanagari', Arial`;
+    ctx.fillText(this.char, this.x, this.y);
+    ctx.restore();
+  }
+}
+
+function easeOut(t) { return 1 - Math.pow(1 - t, 2.4); }
+
+for (let i = 0; i < PCOUNT; i++) particles.push(new Particle(i));
+
+// ── Stars ────────────────────────────────────────────────────────
+const stars = Array.from({length: 180}, () => ({
+  x: Math.random(), y: Math.random(),
+  r: 0.3 + Math.random() * 1.4,
+  tw: Math.random() * Math.PI * 2,
+  sp: 0.008 + Math.random() * 0.022
+}));
+
+// ── Floating small hearts (bottom to top) ────────────────────────
+const fhearts = Array.from({length: 18}, () => ({
+  x: Math.random(),
+  y: 1.0 + Math.random() * 0.3,
+  sz: 8 + Math.random() * 14,
+  sp: 0.00025 + Math.random() * 0.0004,
+  op: 0.08 + Math.random() * 0.22,
+  // warm pink to magenta
+  h: 320 + Math.random() * 40
+}));
+
+// ── Big curly "राधा" in center ───────────────────────────────────
+let bigPulse = 0;
+
+function drawBigRadha() {
+  bigPulse += 0.022;
+  const pulse = 0.5 + 0.5 * Math.sin(bigPulse);
+
+  ctx.save();
+  // Clip to heart shape so text stays inside
+  ctx.beginPath();
+  const s = heartScale() * 1.05;
+  HEART_PTS.forEach((p, i) => {
+    const x = heartCX() + p.x * s;
+    const y = heartCY() + p.y * s;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.clip();
+
+  // Big text — use italic for curly feel
+  const fontSize = Math.min(W, H) * 0.13;
+  ctx.font = `900 italic ${fontSize}px 'Noto Sans Devanagari', serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Deep dark pink glow behind
+  ctx.shadowColor = '#c0005a';
+  ctx.shadowBlur = 38 + pulse * 18;
+  ctx.fillStyle = `rgba(180,0,70,${0.18 + pulse * 0.08})`;
+  ctx.fillText('राधा', heartCX(), heartCY() + fontSize * 0.08);
+
+  // Bright hot‑pink fill
+  ctx.shadowColor = '#ff3385';
+  ctx.shadowBlur = 22 + pulse * 14;
+  ctx.fillStyle = `rgba(255,20,100,${0.75 + pulse * 0.18})`;
+  ctx.fillText('राधा', heartCX(), heartCY() + fontSize * 0.08);
+
+  // Thin white shimmer on top
+  ctx.shadowBlur = 6;
+  ctx.shadowColor = '#fff';
+  ctx.fillStyle = `rgba(255,200,220,${0.22 + pulse * 0.14})`;
+  ctx.fillText('राधा', heartCX(), heartCY() + fontSize * 0.08);
+
+  ctx.restore();
+}
+
+// ── Main draw ────────────────────────────────────────────────────
+let pulseT = 0;
+function draw() {
+  // Dark pink-black bg
+  const bg = ctx.createRadialGradient(W/2, H/2, 8, W/2, H/2, Math.max(W,H)*0.8);
+  bg.addColorStop(0, '#2d0018');
+  bg.addColorStop(0.45, '#180010');
+  bg.addColorStop(1, '#08000a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Stars
+  stars.forEach(s => {
+    s.tw += s.sp;
+    const a = 0.35 + 0.65 * Math.abs(Math.sin(s.tw));
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(255,220,235,${a})`;
+    ctx.fill();
+  });
+
+  // Floating hearts rise from bottom
+  fhearts.forEach(h => {
+    h.y -= h.sp;
+    if (h.y < -0.05) { h.y = 1.05; h.x = Math.random(); }
+    ctx.save();
+    ctx.globalAlpha = h.op;
+    ctx.fillStyle = `hsl(${h.h},100%,65%)`;
+    ctx.font = `${h.sz}px Arial`;
+    ctx.fillText('♥', h.x * W, h.y * H);
+    ctx.restore();
+  });
+
+  // Heart glow pulse
+  pulseT += 0.016;
+  const pulse = 0.5 + 0.5 * Math.sin(pulseT);
+  ctx.save();
+  ctx.globalAlpha = 0.07 + pulse * 0.09;
+  const pg = ctx.createRadialGradient(heartCX(), heartCY(), 10, heartCX(), heartCY(), Math.min(W,H)*0.4);
+  pg.addColorStop(0, '#ff1060');
+  pg.addColorStop(1, 'transparent');
+  ctx.fillStyle = pg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  // Big राधा inside heart
+  drawBigRadha();
+
+  // Rising राधा particles (drawn AFTER big text so they appear on top)
+  particles.forEach(p => { p.update(); p.draw(); });
+
+  // Heart outline — bright pink
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,30,110,${0.55 + pulse * 0.3})`;
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = '#ff0060';
+  ctx.shadowBlur = 24 + pulse * 12;
+  const s = heartScale();
+  ctx.beginPath();
+  HEART_PTS.forEach((p, i) => {
+    const x = heartCX() + p.x * s;
+    const y = heartCY() + p.y * s;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+
+  // Title top
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${Math.min(W * 0.055, 22)}px 'Noto Sans Devanagari', Arial`;
+  // gradient gold-pink
+  const tg = ctx.createLinearGradient(W/2 - 80, 0, W/2 + 80, 0);
+  tg.addColorStop(0, '#ffb3d4');
+  tg.addColorStop(0.5, '#ffe0ec');
+  tg.addColorStop(1, '#ffb3d4');
+  ctx.fillStyle = tg;
+  ctx.shadowColor = '#ff3385';
+  ctx.shadowBlur = 18;
+  ctx.globalAlpha = 0.88;
+  ctx.fillText('॥ राधे राधे ॥', W/2, 38);
+  ctx.restore();
+
+  requestAnimationFrame(draw);
+}
+draw();
+
+// ── Music ────────────────────────────────────────────────────────
+const audio = document.getElementById('audio-player');
+const musicBtn = document.getElementById('music-btn');
+const songName = document.getElementById('song-name');
+const fileInput = document.getElementById('file-input');
+let playing = false;
+
+fileInput.addEventListener('change', function() {
+  const file = this.files[0]; if (!file) return;
+  audio.src = URL.createObjectURL(file);
+  songName.textContent = '🎵 ' + file.name.replace(/\.[^.]+$/, '');
+  songName.style.display = 'block';
+  audio.play(); playing = true;
+  musicBtn.textContent = '⏸'; musicBtn.classList.add('playing');
+});
+
+musicBtn.addEventListener('click', function() {
+  if (!audio.src) return;
+  if (playing) { audio.pause(); playing = false; musicBtn.textContent = '▶'; musicBtn.classList.remove('playing'); }
+  else { audio.play(); playing = true; musicBtn.textContent = '⏸'; musicBtn.classList.add('playing'); }
+});
+</script>
+</body>
+</html>
